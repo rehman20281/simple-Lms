@@ -14,6 +14,7 @@ return new class extends Migration
             $table->string('title');
             $table->text('content')->nullable();
             $table->string('video_url')->nullable();
+            $table->integer('video_duration')->nullable(); // seconds
             $table->integer('order')->default(0);
             $table->timestamps();
         });

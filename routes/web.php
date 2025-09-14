@@ -58,6 +58,7 @@ Route::middleware('auth')->group(function () {
 
     // Shared authenticated routes
     Route::get('/courses/{course}/lessons/{lesson}', [LessonController::class, 'show'])->name('lessons.show');
+    Route::post('/courses/{course}/lessons/{lesson}/watch-time', [LessonController::class, 'updateWatchTime'])->name('lessons.watch-time');
     Route::get('/quizzes/{quiz}', [QuizController::class, 'show'])->name('quizzes.show');
     Route::get('/submissions/{submission}/result', [QuizController::class, 'result'])->name('quizzes.result');
     Route::get('/certificates/{certificate}/download', [\App\Http\Controllers\CertificateController::class, 'download'])->name('certificates.download');

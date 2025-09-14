@@ -61,12 +61,74 @@ class LessonController extends Controller
             return back()->with('error', 'You must be enrolled to complete lessons.');
         }
 
-        $totalLessons = $course->lessons()->count();
-        $completedLessons = $enrollment->progress + 1;
-        $progress = min(100, ($completedLessons / $totalLessons) * 100);
+        // Check if already completed
+        $completion = \App\Models\LessonCompletion::where('student_id', $student->id)
+                                                  ->where('lesson_id', $lesson->id)
+                                                  ->first();
 
+        if ($completion && $completion->completed) {
+            return back()->with('error', 'Lesson already completed!');
+        }
+
+        // Create or update completion
+        \App\Models\LessonCompletion::updateOrCreate(
+            ['student_id' => $student->id, 'lesson_id' => $lesson->id],
+            ['completed' => true, 'watch_time' => $lesson->video_duration ?? 0]
+        );
+
+        // Calculate progress based on completed lessons
+        $totalLessons = $course->lessons()->count();
+        $completedLessons = \App\Models\LessonCompletion::where('student_id', $student->id)
+                                                        ->whereHas('lesson', function($q) use ($course) {
+                                                            $q->where('course_id', $course->id);
+                                                        })
+                                                        ->where('completed', true)
+                                                        ->count();
+
+        $progress = $totalLessons > 0 ? ($completedLessons / $totalLessons) * 100 : 0;
         $enrollment->update(['progress' => $progress]);
 
+        // Check for certificate generation
+        if ($progress >= 100) {
+            $passedQuiz = \App\Models\Submission::where('student_id', $student->id)
+                ->whereHas('quiz', function($q) use ($course) {
+                    $q->where('course_id', $course->id);
+                })
+                ->whereRaw('score >= (SELECT passing_score FROM quizzes WHERE course_id = ? LIMIT 1)', [$course->id])
+                ->exists();
+                
+            if ($passedQuiz) {
+                \App\Models\Certificate::firstOrCreate([
+                    'student_id' => $student->id,
+                    'course_id' => $course->id,
+                ]);
+            }
+        }
+
         return back()->with('success', 'Lesson completed!');
+    }
+
+    public function updateWatchTime(Request $request, Course $course, Lesson $lesson)
+    {
+        $student = auth()->user();
+        $watchTime = $request->input('watch_time', 0);
+        
+        if (!$student->isStudent()) {
+            return response()->json(['error' => 'Unauthorized'], 403);
+        }
+
+        \App\Models\LessonCompletion::updateOrCreate(
+            ['student_id' => $student->id, 'lesson_id' => $lesson->id],
+            ['watch_time' => $watchTime]
+        );
+
+        // Auto-complete if watched 90% of video
+        if ($lesson->video_duration && $watchTime >= ($lesson->video_duration * 0.9)) {
+            \App\Models\LessonCompletion::where('student_id', $student->id)
+                                        ->where('lesson_id', $lesson->id)
+                                        ->update(['completed' => true]);
+        }
+
+        return response()->json(['success' => true]);
     }
 }

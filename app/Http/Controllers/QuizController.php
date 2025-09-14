@@ -114,6 +114,20 @@ class QuizController extends Controller
                 ]);
             }
         }
+        
+        // Also check if course is completed after passing quiz
+        if ($percentage >= $quiz->passing_score) {
+            $enrollment = Enrollment::where('course_id', $quiz->course_id)
+                                   ->where('student_id', $student->id)
+                                   ->first();
+                                   
+            if ($enrollment) {
+                Certificate::firstOrCreate([
+                    'student_id' => $student->id,
+                    'course_id' => $quiz->course_id,
+                ]);
+            }
+        }
 
         return redirect()->route('quizzes.result', $submission)->with('success', 'Quiz submitted successfully!');
     }
